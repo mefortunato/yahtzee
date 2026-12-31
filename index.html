@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yahtzee</title>
+<meta name="claude:search" content="A Yahtzee dice game for one to six players taking turns on one device. Roll five 3D dice up to three times a turn, click the ones to keep, then click a scorecard row to score it, over 13 turns each. Name the players, see everyone's running total and open any scorecard. Red felt dice tray in a wooden rim beside a white paper scorecard, with bonuses, joker rules, undo and a best score. Also known as Yatzy or a dice poker game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<style>
+:root{--red:#b3202e;--felt:#8c1322;--ink:#221518;--paper:#fffdfa;--sun:#ffd23f;--rule:#e6dad6;--mute:#6f5a5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color-scheme:light;background:var(--red);color:#fff;font:16px/1.35 Rubik,"Trebuchet MS",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+header,main{max-width:1180px;margin:auto;padding-inline:max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding-block:14px 10px}
+h1{margin:0 auto 0 0;font-size:clamp(32px,5vw,46px);font-weight:900;line-height:1.05;letter-spacing:-.02em}
+header button{min-height:44px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+header button:disabled{opacity:.5;text-decoration:none}
+main{display:grid;gap:16px;padding-bottom:28px}
+/* tray */
+.tray{container-type:inline-size;border-radius:28px;padding:14px;background:linear-gradient(160deg,#b06f3e,#6b3517);box-shadow:inset 0 2px 0 #d99b66,inset 0 -3px 0 #4a220d,0 10px 0 #7d1320}
+.felt{height:100%;border-radius:17px;padding:16px 8px 18px;background:radial-gradient(circle at 35% 15%,#a81b2c,var(--felt) 75%);box-shadow:inset 0 9px 0 #640a16;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:12px;text-align:center}
+#msg{margin:8px 0 0;padding-inline:8px;font-size:17px;font-weight:500;min-height:2.7em;display:grid;place-items:center;text-wrap:balance}
+#msg.end{font-size:26px;font-weight:900}
+#dice{--s:min(12.4cqw,76px);display:flex;flex-wrap:wrap;justify-content:center;gap:2cqw}
+.die{width:calc(var(--s)*1.3);padding-top:calc(var(--s)*.15);border-radius:14px;display:grid;justify-items:center;border:2px solid transparent}
+.die span{font-size:14px;font-weight:700;line-height:24px;margin-top:calc(var(--s)*.1);color:var(--ink);visibility:hidden}
+.die[aria-pressed=true]{background:var(--sun)}
+.die[aria-pressed=true] span{visibility:visible}
+.die:not(:disabled):not([aria-pressed=true]):hover{border-color:var(--sun)}
+.idle .die{opacity:.6}
+.view{width:var(--s);height:var(--s);perspective:calc(var(--s)*7);position:relative}
+.view::before{content:"";position:absolute;inset:14% -8% -10% 6%;border-radius:22%;background:#4d0610;opacity:.55}
+.die[aria-pressed=true] .view::before{background:#b98700}
+.tilt,.cube{position:absolute;inset:0;transform-style:preserve-3d}
+.tilt{transform:rotateX(-13deg) rotateY(12deg) rotateZ(var(--z))}
+.cube{transition:transform .85s cubic-bezier(.2,.75,.25,1)}
+.f{position:absolute;inset:0;border-radius:11%;backface-visibility:hidden;background:#fffaf0;box-shadow:inset 0 0 0 1px #d9c8ae,inset 0 0 calc(var(--s)*.16) #e2d0b4;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:13%}
+.f i,.mini i{border-radius:50%;background:var(--ink);place-self:center}
+.f i{width:74%;height:74%}
+.f1 i{background:var(--red);width:100%;height:100%}
+#roll{min-height:58px;width:min(300px,86%);border-radius:16px;background:var(--sun);color:var(--ink);font-size:21px;font-weight:900;box-shadow:0 6px 0 #b98700}
+#roll:hover:not(:disabled){background:#ffde6e}
+#roll:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #b98700}
+#roll:disabled{background:#6b0d19;color:#f3c9cd;box-shadow:none}
+/* scorecard */
+.card{background:var(--paper);color:var(--ink);border-radius:12px;padding:12px clamp(8px,2vw,20px) 14px;box-shadow:0 10px 0 #7d1320}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(8px,2.4vw,26px)}
+h2{margin:0;padding:4px 6px 8px;font-size:17px;font-weight:900;border-bottom:3px solid var(--ink)}
+.row,.sum{width:100%;min-height:50px;display:flex;align-items:center;gap:8px;text-align:left;padding:3px 6px;border-bottom:1px solid var(--rule)}
+.row b,.sum b{margin-left:auto;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+.row span{font-weight:500;line-height:1.15}
+small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.row:focus-visible{outline-color:var(--red);outline-offset:-3px}
+.row.can{background:#fff3c4}
+.row.can b{color:var(--red)}
+.row.can.nil{background:none}.row.can.nil b{color:var(--mute);font-weight:400}
+.row.can:hover{background:var(--sun)}.row.can:hover b,.row.can:hover small{color:var(--ink)}
+.row.last{box-shadow:inset 0 0 0 2px var(--ink)}
+.sum{min-height:38px;font-size:15px}#up .sum{min-height:42px}#low .sum{min-height:38px}
+.mini{flex:none;width:30px;height:30px;border-radius:7px;border:2px solid var(--ink);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:3px}
+.mini i{width:5px;height:5px}
+.total{display:flex;align-items:baseline;justify-content:space-between;border-top:3px solid var(--ink);margin-top:-1px;padding:10px 6px 0;font-size:20px;font-weight:900}
+.total b{font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+/* players */
+#players{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+#players button{flex:1 1 130px;min-height:48px;padding:4px 14px;border-radius:12px;background:#7d1320;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:500;border:2px solid transparent}
+#players span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#players b{font-size:20px;font-variant-numeric:tabular-nums}
+#players .on{background:var(--sun);color:var(--ink)}
+#players button:hover,#players [aria-pressed=true]{border-color:#fff}
+#who{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;padding:0 6px 6px;min-height:44px;font-size:20px;font-weight:900;overflow-wrap:anywhere}
+#who button{min-height:44px;font-size:15px;font-weight:500;color:var(--red);text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+dialog{width:min(420px,calc(100vw - 32px));border:0;border-radius:16px;padding:20px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#3d0710cc}
+dialog h2{border:0;padding:0;font-size:26px}
+dialog p{margin:4px 0 14px;color:var(--mute)}
+dialog :focus-visible{outline-color:var(--red)}
+.pl{display:flex;gap:8px;margin-bottom:8px}
+.pl input{flex:1;min-height:46px;font:inherit;font-size:17px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink)}
+.pl button,#add{min-height:46px;padding:0 8px;font-weight:500;color:var(--red);text-decoration:underline;text-underline-offset:3px}
+.go{display:flex;gap:10px;margin-top:14px}
+.go button{flex:1;min-height:50px;border-radius:12px;font-weight:700;border:2px solid var(--ink)}
+.go #start{background:var(--sun)}
+@media(max-width:420px){.mini{width:26px;height:26px}.row{font-size:15px;gap:6px;padding-inline:4px}.sum{font-size:14px;padding-inline:4px}}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:26px}#dice{--s:min(17cqw,92px);gap:14px 2cqw}.die{width:calc(var(--s)*1.5)}#dice{max-width:calc(var(--s)*5.4)}}
+@media(prefers-reduced-motion:reduce){.cube{transition:none}}
+</style></head><body>
+<header><h1>Yahtzee</h1><span id="best"></span><button id="undo">Undo</button><button id="new">New game / players</button></header>
+<main>
+<nav id="players" aria-label="Players"></nav>
+<section class="tray" aria-label="Dice tray"><div class="felt">
+<p id="msg" aria-live="polite"></p><div id="dice"></div><button id="roll">Roll</button>
+</div></section>
+<section class="card" aria-label="Scorecard">
+<div id="who"><span id="whoN"></span><button id="back"></button></div>
+<div class="cols"><div id="up"><h2>Upper section</h2></div><div id="low"><h2>Lower section</h2></div></div>
+<div class="total"><span>Total</span><b id="total">0</b></div>
+</section></main>
+<dialog id="setup" aria-labelledby="setupT"><form id="setupF"><h2 id="setupT">New game</h2>
+<p>Players take turns on this device, in this order.</p>
+<div id="list"></div><button type="button" id="add">Add a player</button>
+<div class="go"><button type="button" id="cancel">Cancel</button><button id="start">Start game</button></div></form></dialog>
+<script>
+{
+const $=i=>document.getElementById(i), KEY='yahtzee-v1';
+const PIPS={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+const pips=n=>PIPS[n].map(p=>`<i style="grid-area:${Math.ceil(p/3)}/${(p-1)%3+1}"></i>`).join('');
+// Where each face sits on the cube, and the cube rotation [x,y] that shows it
+const FACE={1:'rotateY(0deg)',6:'rotateY(180deg)',3:'rotateY(90deg)',4:'rotateY(-90deg)',2:'rotateX(90deg)',5:'rotateX(-90deg)'};
+const SHOW={1:[0,0],6:[0,180],3:[0,-90],4:[0,90],2:[-90,0],5:[90,0]};
+const sum=d=>d.reduce((a,b)=>a+b,0);
+const most=d=>Math.max(...d.map(v=>d.filter(x=>x===v).length));
+const run=(d,n)=>[1,2,3,4,5,6].some(s=>s+n<=7&&Array.from({length:n},(_,i)=>s+i).every(v=>d.includes(v)));
+// Rows 0-5 are the upper section, 6-12 the lower. j = joker (extra Yahtzee)
+const ROWS=[
+ ...['Ones','Twos','Threes','Fours','Fives','Sixes'].map((n,i)=>({n,f:d=>sum(d.filter(v=>v===i+1))})),
+ {n:'3 of a kind',h:'All dice added',f:d=>most(d)>2?sum(d):0},
+ {n:'4 of a kind',h:'All dice added',f:d=>most(d)>3?sum(d):0},
+ {n:'Full house',h:'3 + 2 alike: 25',f:(d,j)=>j||(most(d)===3&&new Set(d).size===2)?25:0},
+ {n:'Small straight',h:'4 in a row: 30',f:(d,j)=>j||run(d,4)?30:0},
+ {n:'Large straight',h:'5 in a row: 40',f:(d,j)=>j||run(d,5)?40:0},
+ {n:'Yahtzee',h:'5 alike: 50',f:d=>most(d)===5?50:0},
+ {n:'Chance',h:'All dice added',f:sum}];
+const YZ=11;
+const MAX=6;
+// S: d dice, k kept, r rolls used, c current player, P players (each with their own card)
+const fresh=(best,names)=>({d:[2,5,1,6,4],k:[0,0,0,0,0],r:0,c:0,best,rec:false,note:'',P:names.map(name=>({name,sc:Array(13).fill(null),yb:0,last:-1}))});
+let S,undo=null,busy=false,view=null,draft=null; // view: a card being looked at out of turn; draft: names in the open dialog
+const spin=[0,1,2,3,4].map(()=>[0,0]);
+
+$('dice').innerHTML=[-5,4,-2,6,-4].map((z,i)=>`<button class="die" id="die${i}"><div class="view"><div class="tilt" style="--z:${z}deg"><div class="cube">${[1,2,3,4,5,6].map(n=>`<div class="f f${n}" style="transform:${FACE[n]} translateZ(calc(var(--s)/2))">${pips(n)}</div>`).join('')}</div></div></div><span>Kept</span></button>`).join('');
+const rowHTML=(r,i)=>`<button class="row" id="row${i}">${i<6?`<div class="mini">${pips(i+1)}</div>`:''}<span>${r.n}${r.h?`<small>${r.h}</small>`:''}</span><b></b></button>`;
+const sumHTML=(n,id)=>`<div class="sum"><span>${n}</span><b id="${id}"></b></div>`;
+$('up').insertAdjacentHTML('beforeend',ROWS.slice(0,6).map(rowHTML).join('')+sumHTML('Subtotal','sub')+sumHTML('Bonus at 63','bonus')+sumHTML('Upper total','upT'));
+$('low').insertAdjacentHTML('beforeend',ROWS.slice(6).map((r,i)=>rowHTML(r,i+6)).join('')+sumHTML('Extra Yahtzees','yb')+sumHTML('Lower total','lowT'));
+const dice=[...document.querySelectorAll('.die')], rows=ROWS.map((_,i)=>$('row'+i));
+
+const me=()=>S.P[S.c], done=p=>p.sc.every(v=>v!==null), multi=()=>S.P.length>1;
+const over=()=>S.P.every(done);
+const joker=()=>S.r>0&&most(S.d)===5&&me().sc[YZ]!==null;
+function allowed(i){
+  const sc=me().sc;
+  if(!S.r||sc[i]!==null)return false;
+  if(!joker())return true;
+  const u=S.d[0]-1;
+  if(sc[u]===null)return i===u;
+  return i>5||sc.slice(6).every(v=>v!==null);
+}
+function totals(p){
+  const sub=sum(p.sc.slice(0,6)), bonus=sub>=63?35:0, low=sum(p.sc.slice(6))+p.yb;
+  return{sub,bonus,low,all:sub+bonus+low};
+}
+const top=()=>Math.max(...S.P.map(p=>totals(p).all));
+function message(){
+  if(over()){
+    const t=top(), w=S.P.filter(p=>totals(p).all===t).map(p=>p.name), rec=S.rec?'. New best!':'';
+    if(!multi())return `Final score: ${t}${rec}`;
+    return (w.length>1?`${w.slice(0,-1).join(', ')} and ${w.at(-1)} tie with ${t}`:`${w[0]} wins with ${t}`)+rec;
+  }
+  const {name,sc}=me();
+  if(busy)return multi()?`${name} is rolling…`:'Rolling…';
+  if(!S.r){
+    const n=sc.filter(v=>v!==null).length;
+    if(multi())return `${S.note?S.note+' ':''}${name}, roll for turn ${n+1} of 13.`;
+    return n?`Turn ${n+1} of 13`:'Roll the dice to start';
+  }
+  if(joker()){
+    const extra=sc[YZ]===50?'Another Yahtzee, +100! ':'Another Yahtzee! ', u=S.d[0]-1;
+    return extra+(sc[u]===null?`Score it in ${ROWS[u].n}.`:'Score it in any highlighted row.');
+  }
+  if(most(S.d)===5)return 'Yahtzee!';
+  return S.r<3?'Click dice to keep, then roll the rest, or score a row':'Click a row on the scorecard to score';
+}
+function drawPlayers(){
+  const at=view??S.c, bar=$('players'), end=over(), t=top();
+  bar.hidden=$('who').hidden=!multi();
+  while(bar.children.length>S.P.length)bar.lastChild.remove();
+  while(bar.children.length<S.P.length){
+    const b=document.createElement('button'), i=bar.children.length;
+    b.append(document.createElement('span'),document.createElement('b'));
+    b.onclick=()=>{view=i===S.c?null:i;draw()};
+    bar.append(b);
+  }
+  S.P.forEach((p,i)=>{
+    const b=bar.children[i], all=totals(p).all, on=end?all===t:i===S.c;
+    b.firstChild.textContent=p.name; b.lastChild.textContent=all;
+    b.className=on?'on':'';
+    b.setAttribute('aria-pressed',i===at);
+    b.setAttribute('aria-label',`${p.name}, ${all} points${on?(end?', winner':', playing now'):''}. Show scorecard`);
+  });
+  $('whoN').textContent=`${S.P[at].name}: scorecard`;
+  $('back').hidden=view===null||end;
+  $('back').textContent=`Back to ${me().name}`;
+}
+function draw(){
+  const p=S.P[view??S.c], t=totals(p), end=over(), j=joker(), left=3-S.r;
+  dice.forEach((b,i)=>{
+    const [x,y]=SHOW[S.d[i]];
+    b.querySelector('.cube').style.transform=`rotateX(${x+spin[i][0]*360}deg) rotateY(${y+spin[i][1]*360}deg)`;
+    b.disabled=busy||!S.r||S.r>2||end;
+    b.setAttribute('aria-pressed',!!S.k[i]);
+    b.setAttribute('aria-label',`Die ${i+1}: ${S.d[i]}${S.k[i]?', kept':''}`);
+  });
+  $('dice').className=S.r||end?'':'idle';
+  rows.forEach((b,i)=>{
+    const can=!busy&&view===null&&allowed(i), v=can?ROWS[i].f(S.d,j):p.sc[i];
+    b.disabled=!can;
+    b.className='row'+(can?' can':'')+(can&&!v?' nil':'')+(p.last===i&&(view!==null||!S.r)?' last':'');
+    b.lastChild.textContent=v??'';
+    b.setAttribute('aria-label',ROWS[i].n+(can?`, score ${v}`:v===null?', open':`, scored ${v}`));
+  });
+  $('sub').textContent=t.sub; $('bonus').textContent=t.bonus; $('upT').textContent=t.sub+t.bonus;
+  $('yb').textContent=p.yb; $('lowT').textContent=t.low; $('total').textContent=t.all;
+  $('best').textContent=S.best?`Best: ${S.best}`:'';
+  drawPlayers();
+  const m=message(); if($('msg').textContent!==m)$('msg').textContent=m;
+  $('msg').className=end?'end':'';
+  const all=S.k.every(Boolean);
+  $('roll').disabled=!end&&(busy||!left||all);
+  $('roll').textContent=end?'Play again':!left?'No rolls left':all&&!busy?'All dice kept':`Roll (${left} left)`;
+  $('undo').disabled=!undo||busy;
+  $('new').disabled=busy;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}
+}
+function roll(){
+  if(busy)return;
+  if(over())return newGame(S.P.map(p=>p.name));
+  if(S.r>2||S.k.every(Boolean))return;
+  undo=null; view=null; S.r++; busy=true;
+  S.d=S.d.map((v,i)=>{
+    if(S.k[i])return v;
+    spin[i][0]+=1+Math.floor(Math.random()*2); spin[i][1]+=1+Math.floor(Math.random()*2);
+    return 1+Math.floor(Math.random()*6);
+  });
+  draw();
+  setTimeout(()=>{busy=false;draw()},matchMedia('(prefers-reduced-motion:reduce)').matches?80:880);
+}
+function keep(i){
+  if(busy||!S.r||S.r>2||over())return;
+  S.k[i]=S.k[i]?0:1; draw();
+}
+function score(i){
+  if(busy||view!==null||!allowed(i))return;
+  undo=JSON.stringify(S);
+  const p=me(), j=joker(), v=ROWS[i].f(S.d,j), extra=j&&p.sc[YZ]===50?100:0;
+  p.yb+=extra; p.sc[i]=v; p.last=i; S.r=0; S.k=[0,0,0,0,0];
+  S.note=`${p.name} scored ${v+extra} in ${ROWS[i].n}.`;
+  if(over()){
+    const t=top();
+    if(t>S.best){S.best=t;S.rec=true}
+    S.c=S.P.findIndex(p=>totals(p).all===t);
+  }else S.c=(S.c+1)%S.P.length;
+  draw();
+}
+function newGame(names){ if(busy)return; undo=JSON.stringify(S); view=null; S=fresh(S.best,names); draw(); }
+
+function drawSetup(){
+  $('list').replaceChildren(...draft.map((n,i)=>{
+    const d=document.createElement('div'), f=document.createElement('input');
+    d.className='pl'; f.id='name'+i; f.value=n; f.maxLength=16; f.autocomplete='off';
+    f.placeholder='Player '+(i+1); f.setAttribute('aria-label',`Player ${i+1} name`);
+    f.oninput=()=>draft[i]=f.value;
+    d.append(f);
+    if(draft.length>1){
+      const x=document.createElement('button');
+      x.type='button'; x.textContent='Remove'; x.setAttribute('aria-label',`Remove player ${i+1}`);
+      x.onclick=()=>{draft.splice(i,1);drawSetup();$('name'+Math.min(i,draft.length-1)).focus()};
+      d.append(x);
+    }
+    return d;
+  }));
+  $('add').hidden=draft.length>=MAX;
+}
+function openSetup(names){ draft=names; drawSetup(); if(!$('setup').open)$('setup').showModal(); }
+$('add').onclick=()=>{draft.push('');drawSetup();$('name'+(draft.length-1)).focus()};
+$('cancel').onclick=()=>$('setup').close();
+$('setup').onclose=()=>draft=null;
+$('setupF').onsubmit=e=>{e.preventDefault();const n=draft.map((v,i)=>v.trim()||'Player '+(i+1));$('setup').close();newGame(n)};
+$('back').onclick=()=>{view=null;draw()};
+$('roll').onclick=roll; $('new').onclick=()=>{if(!busy)openSetup(S.P.map((p,i)=>p.name==='Player '+(i+1)?'':p.name))};
+$('undo').onclick=()=>{if(undo&&!busy){S=JSON.parse(undo);undo=null;view=null;draw()}};
+dice.forEach((b,i)=>b.onclick=()=>keep(i));
+rows.forEach((b,i)=>b.onclick=()=>score(i));
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||$('setup').open)return;
+  if(e.key==='r'||e.key==='R')roll(); else if(/^[1-5]$/.test(e.key))keep(e.key-1);
+});
+const card=p=>p&&Array.isArray(p.sc)&&p.sc.length===13;
+// Accepts a saved game, turning a one-player save from the first version into the current shape
+function load(s){
+  if(!s||!Array.isArray(s.d)||s.d.length!==5||!s.d.every(v=>PIPS[v])||!Array.isArray(s.k))return null;
+  if(card(s)){const{sc,yb,last,...rest}=s;s={...rest,c:0,note:'',P:[{name:'Player 1',sc,yb,last}]}}
+  return Array.isArray(s.P)&&s.P.length&&s.P.every(card)&&s.P[s.c]?s:null;
+}
+const parse=t=>{try{return load(JSON.parse(t))}catch{return null}};
+function start(data){
+  S=load(data?.S);
+  if(!S)try{S=parse(localStorage.getItem(KEY))}catch{}
+  S??=fresh(0,['Player 1']);
+  const u=parse(data?.undo); undo=u&&JSON.stringify(u);
+  draw();
+  if(Array.isArray(data?.draft))openSetup(data.draft);
+}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S,undo,draft}));
+if(hot?.ready)hot.ready(start); else start(hot?.data);
+}
+</script></body></html>
